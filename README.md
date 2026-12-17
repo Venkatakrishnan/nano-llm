@@ -4,6 +4,34 @@ A small, educational decoder-only language model implemented in PyTorch. It is
 designed to make the main pieces of a transformer readable rather than to
 produce a useful general-purpose language model.
 
+This repository contains two separate learning paths:
+
+1. Build and train a tiny language model from random weights to understand the
+   mechanics of tokenization, transformers, and next-token training.
+2. Optionally fine-tune a pretrained open-weight model with LoRA/QLoRA and run
+   it locally.
+
+## Visual overview
+
+The first diagram summarizes pretrained-model fine-tuning and the end-to-end
+workflow. The second focuses on what LoRA and QLoRA change during training and
+what gets saved or merged afterward.
+
+![Fine-tuning an open-weight language model from base model to domain model](docs/images/finetuning-overview.png)
+
+![LoRA and QLoRA parameter-efficient fine-tuning workflow](docs/images/lora-qlora-workflow.png)
+
+## Contents
+
+- [From-scratch model](#architecture)
+- [Run on Windows 11](#run-on-windows-11)
+- [Training concepts and code walkthrough](#training-concepts-and-code-walkthrough)
+- [Educational personal-finance examples](#educational-personal-finance-examples)
+- [Optional pretrained-model LoRA and QLoRA](#optional-pretrained-model-lora-and-qlora-pipeline)
+- [Export the from-scratch model to GGUF](#export-a-llama-compatible-gguf-for-ollama)
+- [Vulkan inference hardware notes](#vulkan-and-training-hardware)
+- [QLoRA fine-tuning and local inference demonstration](#qlora-fine-tuning-local-inference-demonstration)
+
 ## Architecture
 
 - **Tokenizer:** a from-scratch byte-level BPE tokenizer. It learns merges from
@@ -169,7 +197,7 @@ The finance material is general education, not individualized financial,
 investment, tax, or legal advice. The assistant-only masking is a teaching
 example, not a guarantee of safe or correct financial answers.
 
-## Optional pretrained-model LoRA / QLoRA pipeline
+## Optional pretrained-model LoRA and QLoRA pipeline
 
 The separate `train_qlora.py` workflow adapts a pretrained Hugging Face causal
 language model; it does not change the from-scratch model or its training
@@ -179,6 +207,10 @@ will use for training:
 The requirements keep Transformers below 5.0 for now: assistant-only masking
 needs fast-tokenizer offsets, and Transformers 5.27 selected the slow Qwen2
 tokenizer during validation.
+
+This is the separate pretrained-model path shown in the diagrams above:
+prepare role-labeled data, train a small adapter, and optionally merge it into
+the base model before conversion or deployment.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r .\qlora_requirements.txt
@@ -384,32 +416,27 @@ GPU runs out of memory.
 
 ## QLoRA Fine-Tuning: Local Inference Demonstration
 
-This project includes experiments with parameter-efficient
-fine-tuning and local deployment of language models.
+For this demonstration, standard CPU LoRA (not 4-bit QLoRA) adapted the
+pretrained `Qwen/Qwen2.5-0.5B-Instruct` model using
+[`examples/shuffled_qa.txt`](./examples/shuffled_qa.txt), a 256-token context,
+batch size 1, gradient accumulation 8, and three epochs. It completed 51
+optimizer steps. Training loss fell from 2.8579 to 0.9548, and validation loss
+fell from 2.2982 to 1.1951. These measurements show learning on this small
+dataset; they do not establish general chat reliability.
 
-### Ollama Inference
+The adapter was merged into the base model, converted to F16 GGUF, and
+registered in Ollama as `finance-qwen05b`. Try it with:
 
-The screenshot below demonstrates an interactive inference
-session using the custom model `finance-qwen05b`.
+```powershell
+ollama run finance-qwen05b
+```
 
-<img width="1752" height="1009" alt="image" src="https://github.com/user-attachments/assets/4d1b5986-c393-4af6-b835-2b66486f0718" />
+The screenshot shows a response from `finance-qwen05b` in the Ollama desktop
+chat:
 
-### Example: Financial Goal Consistency
+![Ollama desktop chat using the finance-qwen05b model](docs/images/finance-qwen05b-ollama-chat.png)
 
-The model was prompted with a scenario involving
-frequently changing savings goals.
-
-Its response recommended periodic reviews and checking
-progress before changing financial goals.
-
-### Demonstrated Result
-
-- Custom model available in Ollama
-- Successful interactive inference
-- Coherent response to a financial-domain prompt
-
-### Next Steps
-
-- Compare base and fine-tuned model responses
-- Evaluate performance on held-out examples
-- Benchmark CUDA inference and fine-tuning
+The tested Ollama run used CPU inference. The exported F16 GGUF is not
+quantized, and Vulkan GPU acceleration was not verified. The adapter,
+merged-model weights, and GGUF are local generated files and are not included
+in the repository.
