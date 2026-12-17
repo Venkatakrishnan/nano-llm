@@ -381,3 +381,35 @@ a llama.cpp checkout with the Vulkan build already configured:
 
 Replace the model path with a GGUF model you already have; lower `-ngl` if the
 GPU runs out of memory.
+
+## QLoRA Fine-Tuning: Local Inference Demonstration
+
+This project includes experiments with parameter-efficient
+fine-tuning and local deployment of language models.
+
+### Ollama Inference
+
+The screenshot below demonstrates an interactive inference
+session using the custom model `finance-qwen05b`.
+
+<img width="1752" height="1009" alt="image" src="https://github.com/user-attachments/assets/4d1b5986-c393-4af6-b835-2b66486f0718" />
+
+### Example: Financial Goal Consistency
+
+The model was prompted with a scenario involving
+frequently changing savings goals.
+
+Its response recommended periodic reviews and checking
+progress before changing financial goals.
+
+### Demonstrated Result
+
+- Custom model available in Ollama
+- Successful interactive inference
+- Coherent response to a financial-domain prompt
+
+### Next Steps
+
+- Compare base and fine-tuned model responses
+- Evaluate performance on held-out examples
+- Benchmark CUDA inference and fine-tuning
