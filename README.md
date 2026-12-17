@@ -169,6 +169,96 @@ The finance material is general education, not individualized financial,
 investment, tax, or legal advice. The assistant-only masking is a teaching
 example, not a guarantee of safe or correct financial answers.
 
+## Optional pretrained-model LoRA / QLoRA pipeline
+
+The separate `train_qlora.py` workflow adapts a pretrained Hugging Face causal
+language model; it does not change the from-scratch model or its training
+scripts. Install the optional dependencies into the Python environment you
+will use for training:
+
+The requirements keep Transformers below 5.0 for now: assistant-only masking
+needs fast-tokenizer offsets, and Transformers 5.27 selected the slow Qwen2
+tokenizer during validation.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r .\qlora_requirements.txt
+```
+
+By default, `--quantization auto` uses 4-bit NF4 QLoRA on CUDA and standard
+LoRA on a PyTorch XPU or CPU. Force a mode with `--quantization 4bit` or
+`--quantization none`. QLoRA's bitsandbytes 4-bit loading requires a supported
+CUDA environment; an Intel Vulkan llama.cpp build does not provide a
+Transformers training backend. For Intel graphics, standard LoRA works only
+if the installed PyTorch exposes that device through `torch.xpu`; otherwise
+the script falls back to CPU. Standard LoRA stores the full base model in
+memory, so a 1.5B model may exceed available memory or be very slow on CPU.
+
+The dataset format is blank-line-separated `Human:` / `Assistant:` dialogue.
+It is normalized to `### User:` and `### Assistant:` headers. With default
+masking, user/prompt tokens are ignored in the loss and all assistant response
+tokens (including subsequent turns) are supervised. Examples are shuffled
+deterministically and split 90/10 into train and validation sets.
+
+Example using a small instruct model:
+
+```powershell
+.\.venv\Scripts\python.exe .\train_qlora.py `
+  --base-model "Qwen/Qwen2.5-1.5B-Instruct" `
+  --text-file ".\examples\shuffled_qa.txt" `
+  --output-dir ".\qlora-finance-adapter" `
+  --max-length 512 `
+  --batch-size 2 `
+  --grad-accum 8 `
+  --epochs 3
+```
+
+The output directory contains the PEFT adapter and tokenizer, not a full copy
+of the base model. Merge the adapter before llama.cpp conversion:
+
+```powershell
+.\.venv\Scripts\python.exe .\merge_and_export.py `
+  --base-model "Qwen/Qwen2.5-1.5B-Instruct" `
+  --adapter-dir ".\qlora-finance-adapter" `
+  --merged-dir ".\merged-finance-hf" `
+  --dtype float16
+
+.\.venv\Scripts\python.exe ..\llama.cpp\convert_hf_to_gguf.py `
+  .\merged-finance-hf `
+  --outfile .\merged-finance-f16.gguf `
+  --outtype f16
+
+..\llama.cpp\build\bin\Release\llama-quantize.exe `
+  .\merged-finance-f16.gguf `
+  .\merged-finance-Q4_K_M.gguf `
+  Q4_K_M
+```
+
+Create a `Modelfile` using the matching training prompt format:
+
+```text
+FROM ./merged-finance-Q4_K_M.gguf
+
+TEMPLATE """{{ if .Prompt }}### User:
+{{ .Prompt }}
+### Assistant:
+{{ end }}"""
+
+PARAMETER stop "### User:"
+PARAMETER temperature 0.3
+```
+
+Then run:
+
+```powershell
+ollama create qlora-finance -f .\Modelfile
+ollama run qlora-finance
+```
+
+Model downloads, VRAM/RAM availability, supported PyTorch backends, and
+llama.cpp conversion compatibility depend on the machine and model. Training
+loss and validation loss are measurements, not guarantees that the merged
+model will produce reliable answers.
+
 ## Export a Llama-compatible GGUF for Ollama
 
 The default byte-level BPE tokenizer is specific to this project and cannot be
